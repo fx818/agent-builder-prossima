@@ -11,6 +11,7 @@ import { XIcon, Cog, MessageSquare, Palette, Bot, Settings, Webhook, Mail, Clock
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import MCPServerPropertiesPanel from './MCPServerPropertiesPanel';
+import axios from 'axios';
 
 
 const PropertiesPanel = () => {
@@ -21,6 +22,7 @@ const PropertiesPanel = () => {
   const tframexComponents = useStore((state) => state.tframexComponents);
   const models = useStore((state) => state.models);
 
+  const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5001";
 
   const [localData, setLocalData] = useState({});
 
@@ -42,19 +44,80 @@ const PropertiesPanel = () => {
   };
 
   const handleTextareaChange = (name, value) => {
-     setLocalData(prev => ({ ...prev, [name]: value }));
+    setLocalData(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleApplyChanges = () => {
+  // const handleApplyChanges = () => {
+  //   if (selectedNodeId) {
+  //     updateNodeData(selectedNodeId, localData);
+  //     // Optionally, close panel or give feedback:
+  //     // setSelectedNodeId(null);
+  //   }
+  // };
+
+  const handleApplyChanges = async () => {
     if (selectedNodeId) {
+      // Update local canvas state
       updateNodeData(selectedNodeId, localData);
-      // Optionally, close panel or give feedback:
-      // setSelectedNodeId(null);
+
+      // ---- NEW BACKEND CALL FOR EMAIL TRIGGER ---- //
+      if (selectedNode.type === "emailTrigger") {
+
+        console.log("Saving Email Trigger to backend...");
+
+        // Flow ID is stored on the project (you already have tframex structure)
+        const flowId = useStore.getState().currentProjectId;
+        if (!flowId) {
+          console.error("No currentProjectId found in store");
+          return;
+        }
+
+        try {
+          const res = await axios.post(`${API_BASE_URL}/api/triggers`, {
+            flow_id: flowId,
+            type: "email",
+            name: localData.label || "Email Trigger",
+            description: "Email-based IMAP trigger",
+            enabled: localData.enabled !== false,
+            config: {
+              username: localData.email,
+              password: localData.password,
+              host: localData.host || "imap.gmail.com",
+              port: Number(localData.port) || 993,
+              use_ssl: localData.ssl === "true",
+              folder: "INBOX",
+              check_interval: 10
+            }
+          });
+
+          console.log("Email Trigger registered!", res.data);
+
+        } catch (err) {
+          console.error("Error saving email trigger:", err);
+          alert("Failed to save email trigger. Check backend logs.");
+        }
+      }
+
+      // ---- WEBHOOK TRIGGER (if added later) ---- //
+      if (selectedNode.type === "webhookTrigger") {
+        console.log("Saving Webhook Trigger...");
+        // Add webhook save call here later
+      }
+
+      // ---- FILE TRIGGER (same approach) ---- //
+      if (selectedNode.type === "fileTrigger") {
+        console.log("Saving File Trigger...");
+      }
+
+      // ---- SCHEDULE TRIGGER (cron or interval) ---- //
+      if (selectedNode.type === "scheduleTrigger") {
+        console.log("Saving Schedule Trigger...");
+      }
     }
   };
 
   const handleClosePanel = () => {
-      setSelectedNodeId(null); // This will also set isPropertiesPanelOpen to false via store logic
+    setSelectedNodeId(null); // This will also set isPropertiesPanelOpen to false via store logic
   };
 
   if (!selectedNode) {
@@ -76,8 +139,8 @@ const PropertiesPanel = () => {
 
   const renderAgentProperties = () => {
     // Get current system prompt (either override or default)
-    const currentSystemPrompt = localData.system_prompt_override || 
-      originalAgentDefinition?.config_options?.system_prompt_template || 
+    const currentSystemPrompt = localData.system_prompt_override ||
+      originalAgentDefinition?.config_options?.system_prompt_template ||
       'No system prompt defined';
 
     const handleModelChange = (value) => {
@@ -86,7 +149,7 @@ const PropertiesPanel = () => {
 
     const handleToolToggle = (toolId, checked) => {
       const currentTools = localData.selected_tools || [];
-      const newTools = checked 
+      const newTools = checked
         ? [...currentTools, toolId]
         : currentTools.filter(t => t !== toolId);
       setLocalData(prev => ({ ...prev, selected_tools: newTools }));
@@ -98,7 +161,7 @@ const PropertiesPanel = () => {
           <Label htmlFor="prop-label" className="text-xs">Display Label</Label>
           <Input id="prop-label" name="label" value={localData.label || ''} onChange={handleInputChange} className="text-sm h-8 border-input" />
         </div>
-        
+
         <div className="mb-3">
           <Label htmlFor="prop-model" className="text-xs flex items-center">
             <Bot className="h-3 w-3 mr-1" />
@@ -139,8 +202,8 @@ const PropertiesPanel = () => {
                   checked={localData.selected_tools?.includes(tool.id) || false}
                   onCheckedChange={(checked) => handleToolToggle(tool.id, checked)}
                 />
-                <label 
-                  htmlFor={`tool-${tool.id}`} 
+                <label
+                  htmlFor={`tool-${tool.id}`}
                   className="text-xs cursor-pointer"
                 >
                   {tool.name}
@@ -191,7 +254,7 @@ const PropertiesPanel = () => {
   };
 
   const renderTextInputProperties = () => (
-     <>
+    <>
       <div className="mb-3">
         <Label htmlFor="prop-label" className="text-xs">Display Label</Label>
         <Input id="prop-label" name="label" value={localData.label || ''} onChange={handleInputChange} className="text-sm h-8 border-input" />
@@ -212,41 +275,41 @@ const PropertiesPanel = () => {
   );
 
   const renderPatternProperties = () => (
-     <>
+    <>
       <div className="mb-3">
         <Label htmlFor="prop-label" className="text-xs">Display Label</Label>
         <Input id="prop-label" name="label" value={localData.label || ''} onChange={handleInputChange} className="text-sm h-8 border-input" />
       </div>
-       <p className="text-xs text-muted-foreground italic">
-            Pattern-specific parameters (like agent lists, routes) are configured directly on the node itself.
-            This panel is for general properties.
-       </p>
-       {originalPatternDefinition && (
-           <div className="mt-2 p-2 border border-dashed border-input rounded-md bg-background/30">
-               <p className="text-xs font-semibold text-muted-foreground">Pattern Type:</p>
-               <p className="text-xs text-foreground">{originalPatternDefinition.name}</p>
-               <p className="text-xs text-muted-foreground mt-1">{originalPatternDefinition.description}</p>
-           </div>
-       )}
+      <p className="text-xs text-muted-foreground italic">
+        Pattern-specific parameters (like agent lists, routes) are configured directly on the node itself.
+        This panel is for general properties.
+      </p>
+      {originalPatternDefinition && (
+        <div className="mt-2 p-2 border border-dashed border-input rounded-md bg-background/30">
+          <p className="text-xs font-semibold text-muted-foreground">Pattern Type:</p>
+          <p className="text-xs text-foreground">{originalPatternDefinition.name}</p>
+          <p className="text-xs text-muted-foreground mt-1">{originalPatternDefinition.description}</p>
+        </div>
+      )}
     </>
   );
 
   const renderToolProperties = () => (
-     <>
+    <>
       <div className="mb-3">
         <Label htmlFor="prop-label" className="text-xs">Display Label</Label>
         <Input id="prop-label" name="label" value={localData.label || ''} onChange={handleInputChange} className="text-sm h-8 border-input" />
       </div>
-       <p className="text-xs text-muted-foreground italic">
-            Tools are primarily configured by connecting them to agents. Specific tool parameters for execution are usually handled by the agent calling the tool.
-       </p>
-        {originalToolDefinition && (
-           <div className="mt-2 p-2 border border-dashed border-input rounded-md bg-background/30">
-               <p className="text-xs font-semibold text-muted-foreground">Tool Type:</p>
-               <p className="text-xs text-foreground">{originalToolDefinition.name}</p>
-               <p className="text-xs text-muted-foreground mt-1">{originalToolDefinition.description}</p>
-           </div>
-       )}
+      <p className="text-xs text-muted-foreground italic">
+        Tools are primarily configured by connecting them to agents. Specific tool parameters for execution are usually handled by the agent calling the tool.
+      </p>
+      {originalToolDefinition && (
+        <div className="mt-2 p-2 border border-dashed border-input rounded-md bg-background/30">
+          <p className="text-xs font-semibold text-muted-foreground">Tool Type:</p>
+          <p className="text-xs text-foreground">{originalToolDefinition.name}</p>
+          <p className="text-xs text-muted-foreground mt-1">{originalToolDefinition.description}</p>
+        </div>
+      )}
     </>
   );
 
@@ -256,19 +319,19 @@ const PropertiesPanel = () => {
         <Label htmlFor="prop-label" className="text-xs">Display Label</Label>
         <Input id="prop-label" name="label" value={localData.label || ''} onChange={handleInputChange} className="text-sm h-8 border-input" />
       </div>
-      
+
       <div className="mb-3">
         <Label htmlFor="prop-url" className="text-xs">Webhook URL</Label>
-        <Input 
-          id="prop-url" 
-          name="url" 
-          value={localData.url || ''} 
-          onChange={handleInputChange} 
+        <Input
+          id="prop-url"
+          name="url"
+          value={localData.url || ''}
+          onChange={handleInputChange}
           placeholder="https://api.example.com/webhook"
-          className="text-sm h-8 border-input font-mono" 
+          className="text-sm h-8 border-input font-mono"
         />
       </div>
-      
+
       <div className="mb-3">
         <Label htmlFor="prop-method" className="text-xs">HTTP Method</Label>
         <Select value={localData.method || 'POST'} onValueChange={(value) => setLocalData(prev => ({ ...prev, method: value }))}>
@@ -283,7 +346,7 @@ const PropertiesPanel = () => {
           </SelectContent>
         </Select>
       </div>
-      
+
       <div className="mb-3">
         <Checkbox
           id="prop-enabled"
@@ -296,15 +359,15 @@ const PropertiesPanel = () => {
       </div>
     </>
   );
-  
+
   const renderEmailTriggerProperties = () => (
     <>
       <div className="mb-3">
         <Label htmlFor="prop-label" className="text-xs">Display Label</Label>
         <Input id="prop-label" name="label" value={localData.label || ''} onChange={handleInputChange} className="text-sm h-8 border-input" />
       </div>
-      
-      <div className="mb-3">
+
+      {/* <div className="mb-3">
         <Label htmlFor="prop-email" className="text-xs">Email Address</Label>
         <Input 
           id="prop-email" 
@@ -314,28 +377,54 @@ const PropertiesPanel = () => {
           placeholder="user@gmail.com"
           className="text-sm h-8 border-input" 
         />
-      </div>
-      
+      </div> */}
+
       <div className="mb-3">
-        <Label htmlFor="prop-host" className="text-xs">IMAP Server</Label>
-        <Input 
-          id="prop-host" 
-          name="host" 
-          value={localData.host || 'imap.gmail.com'} 
-          onChange={handleInputChange} 
-          className="text-sm h-8 border-input" 
+        <Label htmlFor="prop-email" className="text-xs">Email Address</Label>
+        <Input
+          id="prop-email"
+          name="email"
+          value={localData.email || ''}
+          onChange={handleInputChange}
+          placeholder="user@gmail.com"
+          className="text-sm h-8 border-input"
         />
       </div>
-      
+
+      <div className="mb-3">
+        <Label htmlFor="prop-password" className="text-xs">Password</Label>
+        <Input
+          id="prop-password"
+          type="password"
+          name="password"
+          value={localData.password || ''}
+          onChange={handleInputChange}
+          placeholder="App-specific password"
+          className="text-sm h-8 border-input"
+        />
+      </div>
+
+
+      <div className="mb-3">
+        <Label htmlFor="prop-host" className="text-xs">IMAP Server</Label>
+        <Input
+          id="prop-host"
+          name="host"
+          value={localData.host || 'imap.gmail.com'}
+          onChange={handleInputChange}
+          className="text-sm h-8 border-input"
+        />
+      </div>
+
       <div className="flex space-x-2 mb-3">
         <div className="flex-1">
           <Label htmlFor="prop-port" className="text-xs">Port</Label>
-          <Input 
-            id="prop-port" 
-            name="port" 
-            value={localData.port || '993'} 
-            onChange={handleInputChange} 
-            className="text-sm h-8 border-input" 
+          <Input
+            id="prop-port"
+            name="port"
+            value={localData.port || '993'}
+            onChange={handleInputChange}
+            className="text-sm h-8 border-input"
           />
         </div>
         <div className="flex-1">
@@ -351,7 +440,7 @@ const PropertiesPanel = () => {
           </Select>
         </div>
       </div>
-      
+
       <div className="mb-3">
         <Checkbox
           id="prop-enabled"
@@ -364,14 +453,14 @@ const PropertiesPanel = () => {
       </div>
     </>
   );
-  
+
   const renderScheduleTriggerProperties = () => (
     <>
       <div className="mb-3">
         <Label htmlFor="prop-label" className="text-xs">Display Label</Label>
         <Input id="prop-label" name="label" value={localData.label || ''} onChange={handleInputChange} className="text-sm h-8 border-input" />
       </div>
-      
+
       <div className="mb-3">
         <Label htmlFor="prop-scheduleType" className="text-xs">Schedule Type</Label>
         <Select value={localData.scheduleType || 'interval'} onValueChange={(value) => setLocalData(prev => ({ ...prev, scheduleType: value }))}>
@@ -384,18 +473,18 @@ const PropertiesPanel = () => {
           </SelectContent>
         </Select>
       </div>
-      
+
       {(localData.scheduleType === 'interval' || !localData.scheduleType) && (
         <div className="flex space-x-2 mb-3">
           <div className="flex-1">
             <Label htmlFor="prop-interval" className="text-xs">Every</Label>
-            <Input 
-              id="prop-interval" 
-              name="interval" 
+            <Input
+              id="prop-interval"
+              name="interval"
               type="number"
-              value={localData.interval || '5'} 
-              onChange={handleInputChange} 
-              className="text-sm h-8 border-input" 
+              value={localData.interval || '5'}
+              onChange={handleInputChange}
+              className="text-sm h-8 border-input"
             />
           </div>
           <div className="flex-1">
@@ -414,24 +503,24 @@ const PropertiesPanel = () => {
           </div>
         </div>
       )}
-      
+
       {localData.scheduleType === 'cron' && (
         <div className="mb-3">
           <Label htmlFor="prop-cron" className="text-xs">Cron Expression</Label>
-          <Input 
-            id="prop-cron" 
-            name="cron" 
-            value={localData.cron || ''} 
-            onChange={handleInputChange} 
+          <Input
+            id="prop-cron"
+            name="cron"
+            value={localData.cron || ''}
+            onChange={handleInputChange}
             placeholder="0 */5 * * * *"
-            className="text-sm h-8 border-input font-mono" 
+            className="text-sm h-8 border-input font-mono"
           />
           <p className="text-xs text-muted-foreground mt-1">
             Format: second minute hour day month weekday
           </p>
         </div>
       )}
-      
+
       <div className="mb-3">
         <Checkbox
           id="prop-enabled"
@@ -444,11 +533,11 @@ const PropertiesPanel = () => {
       </div>
     </>
   );
-  
+
   const renderFileTriggerProperties = () => {
     const handleEventChange = (event, checked) => {
       const currentEvents = localData.events || [];
-      const newEvents = checked 
+      const newEvents = checked
         ? [...currentEvents, event]
         : currentEvents.filter(e => e !== event);
       setLocalData(prev => ({ ...prev, events: newEvents }));
@@ -460,37 +549,37 @@ const PropertiesPanel = () => {
           <Label htmlFor="prop-label" className="text-xs">Display Label</Label>
           <Input id="prop-label" name="label" value={localData.label || ''} onChange={handleInputChange} className="text-sm h-8 border-input" />
         </div>
-        
+
         <div className="mb-3">
           <Label htmlFor="prop-path" className="text-xs">Watch Path</Label>
-          <Input 
-            id="prop-path" 
-            name="path" 
-            value={localData.path || ''} 
-            onChange={handleInputChange} 
+          <Input
+            id="prop-path"
+            name="path"
+            value={localData.path || ''}
+            onChange={handleInputChange}
             placeholder="/path/to/watch"
-            className="text-sm h-8 border-input font-mono" 
+            className="text-sm h-8 border-input font-mono"
           />
         </div>
-        
+
         <div className="mb-3">
           <Label htmlFor="prop-pattern" className="text-xs">File Pattern</Label>
-          <Input 
-            id="prop-pattern" 
-            name="pattern" 
-            value={localData.pattern || '*'} 
-            onChange={handleInputChange} 
+          <Input
+            id="prop-pattern"
+            name="pattern"
+            value={localData.pattern || '*'}
+            onChange={handleInputChange}
             placeholder="*.txt"
-            className="text-sm h-8 border-input font-mono" 
+            className="text-sm h-8 border-input font-mono"
           />
         </div>
-        
+
         <div className="mb-3">
           <Label className="text-xs block mb-2">Watch Events</Label>
           <div className="space-y-2">
             {['created', 'modified', 'deleted', 'moved'].map(event => (
               <div key={event} className="flex items-center space-x-2">
-                <Checkbox 
+                <Checkbox
                   id={`event-${event}`}
                   checked={(localData.events || []).includes(event)}
                   onCheckedChange={(checked) => handleEventChange(event, checked)}
@@ -502,7 +591,7 @@ const PropertiesPanel = () => {
             ))}
           </div>
         </div>
-        
+
         <div className="mb-3">
           <Checkbox
             id="prop-enabled"
@@ -567,11 +656,11 @@ const PropertiesPanel = () => {
     <div className="flex flex-col h-full bg-sidebar">
       <div className="p-3 border-b border-sidebar-border flex-shrink-0 h-16 flex flex-row justify-between items-center">
         <div className="flex items-center">
-            {titleIcon}
-            <div>
-                <div className="text-base font-semibold text-sidebar-foreground">{titleText}</div>
-                <div className="text-xs mt-0.5 truncate max-w-[250px] text-muted-foreground">{descriptionText}</div>
-            </div>
+          {titleIcon}
+          <div>
+            <div className="text-base font-semibold text-sidebar-foreground">{titleText}</div>
+            <div className="text-xs mt-0.5 truncate max-w-[250px] text-muted-foreground">{descriptionText}</div>
+          </div>
         </div>
         <Button variant="ghost" size="icon" onClick={handleClosePanel} className="text-muted-foreground hover:text-foreground">
           <XIcon className="h-5 w-5" />

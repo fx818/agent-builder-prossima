@@ -46,8 +46,8 @@ const savedProjects = loadState('tframexStudioProjects') || initialProjects;
 const savedCurrentProjectId = loadState('tframexStudioCurrentProject');
 
 // Ensure currentProjectId is valid - if saved ID doesn't exist in projects, use first available project
-const initialProjectId = savedCurrentProjectId && savedProjects[savedCurrentProjectId] 
-  ? savedCurrentProjectId 
+const initialProjectId = savedCurrentProjectId && savedProjects[savedCurrentProjectId]
+  ? savedCurrentProjectId
   : Object.keys(savedProjects)[0] || 'default_project';
 
 // Debounced save function for performance during dragging
@@ -295,7 +295,7 @@ export const useStore = create((set, get) => ({
         style: { strokeWidth: 2 }
       }, state.edges),
     }));
-    
+
     // Trigger auto-save after any connection
     get().setAutoSaveStatus('saving');
     debouncedAutoSave();
@@ -361,7 +361,7 @@ export const useStore = create((set, get) => ({
           ) {
             patternParams[paramName] =
               paramInfo.default !== "REQUIRED" &&
-              paramInfo.default !== undefined
+                paramInfo.default !== undefined
                 ? parseFloat(paramInfo.default) || null
                 : null;
           } else if (
@@ -371,13 +371,13 @@ export const useStore = create((set, get) => ({
           ) {
             patternParams[paramName] =
               paramInfo.default !== "REQUIRED" &&
-              paramInfo.default !== undefined
+                paramInfo.default !== undefined
                 ? String(paramInfo.default).toLowerCase() === 'true'
                 : false;
           } else {
             patternParams[paramName] =
               paramInfo.default !== "REQUIRED" &&
-              paramInfo.default !== undefined
+                paramInfo.default !== undefined
                 ? String(paramInfo.default)
                 : '';
           }
@@ -436,7 +436,7 @@ export const useStore = create((set, get) => ({
         nodeType = 'emailTrigger';
         defaultNodeData = {
           label: "Email Trigger",
-          name: "Email Trigger", 
+          name: "Email Trigger",
           description: "",
           enabled: true,
           component_category: 'triggers',
@@ -445,8 +445,11 @@ export const useStore = create((set, get) => ({
             port: 993,
             username: '',
             password: '',
-            folder: 'INBOX'
+            use_ssl: true,
+            folder: 'INBOX',
+            check_interval: 10
           }
+
         };
       } else if (componentId === 'scheduleTrigger') {
         nodeType = 'scheduleTrigger';
@@ -488,7 +491,7 @@ export const useStore = create((set, get) => ({
       data: defaultNodeData,
     };
     set((state) => ({ nodes: [...state.nodes, newNode] }));
-    
+
     // Trigger auto-save after adding a node
     get().setAutoSaveStatus('saving');
     debouncedAutoSave();
@@ -524,29 +527,40 @@ export const useStore = create((set, get) => ({
   // === Project Management State ===
   projects: savedProjects,
   currentProjectId: initialProjectId,
-
-  saveCurrentProject: (viewport) => {
+  saveCurrentProject: async (viewport) => {
     const { nodes, edges, currentProjectId, projects } = get();
+
+    // Save to frontend memory/localStorage
     const currentProject = projects[currentProjectId];
     if (currentProject) {
       const updatedProjects = {
         ...projects,
-        [currentProjectId]: { 
-          ...currentProject, 
-          nodes, 
+        [currentProjectId]: {
+          ...currentProject,
+          nodes,
           edges,
           viewport: viewport || currentProject.viewport || { x: 0, y: 0, zoom: 1 }
         }
       };
+
       set({ projects: updatedProjects });
-      
-      // Immediately save to localStorage to ensure persistence
       saveState('tframexStudioProjects', updatedProjects);
       saveState('tframexStudioCurrentProject', currentProjectId);
-      
-      console.log(`Project '${currentProject.name}' saved to memory and localStorage.`);
+    }
+
+    // 🔥 NEW – Save to backend
+    try {
+      await axios.post(`${API_BASE_URL}/flows`, {
+        flow_id: currentProjectId,
+        nodes,
+        edges
+      });
+      console.log("Flow saved to backend");
+    } catch (e) {
+      console.error("Failed to save flow to backend", e.response?.data || e);
     }
   },
+
 
   loadProject: (projectId) => {
     const { projects, saveCurrentProject } = get();
@@ -562,10 +576,10 @@ export const useStore = create((set, get) => ({
         chatHistory: [],
         selectedNodeId: null,
       });
-      
+
       // Save the current project ID to localStorage
       saveState('tframexStudioCurrentProject', projectId);
-      
+
       console.log(`Project '${projectToLoad.name}' loaded.`);
     } else {
       console.warn(`Project with ID ${projectId} not found.`);
@@ -593,11 +607,11 @@ export const useStore = create((set, get) => ({
       chatHistory: [],
       selectedNodeId: null,
     });
-    
+
     // Save the new project and current project ID to localStorage
     saveState('tframexStudioProjects', updatedProjects);
     saveState('tframexStudioCurrentProject', newProjectId);
-    
+
     console.log(`Project '${newProject.name}' created.`);
   },
 
@@ -621,7 +635,7 @@ export const useStore = create((set, get) => ({
     }
 
     set({ projects: updatedProjects });
-    
+
     // Save updated projects to localStorage
     saveState('tframexStudioProjects', updatedProjects);
 
@@ -634,14 +648,14 @@ export const useStore = create((set, get) => ({
   // === Execution State ===
   output: "Output will appear here...",
   isRunning: false,
-  
+
   // === Auto-save State ===
   autoSaveEnabled: true, // Always enabled
   autoSaveStatus: 'idle', // 'idle', 'saving', 'saved'
   lastSaveTime: null,
-  
+
   setAutoSaveStatus: (status) => {
-    set({ 
+    set({
       autoSaveStatus: status,
       lastSaveTime: status === 'saved' ? new Date().toISOString() : get().lastSaveTime
     });
@@ -786,7 +800,7 @@ export const useStore = create((set, get) => ({
   isRegisteringCode: false,
   registrationStatus: null,
   registerTFrameXCode: async (pythonCode) => {
-    if (get().isRegisteringCode) return; 
+    if (get().isRegisteringCode) return;
     set({ isRegisteringCode: true, registrationStatus: null });
     try {
       const response = await axios.post(`${API_BASE_URL}/register_code`, { python_code: pythonCode });
@@ -813,7 +827,7 @@ export const useStore = create((set, get) => ({
     console.log("🚀 START sendChatMessageToFlowBuilder:", userMessage);
     const { nodes, edges, addChatMessage, fetchTFrameXComponents } = get();
     console.log("📊 Current state - nodes:", nodes.length, "edges:", edges.length);
-    
+
     if (!userMessage.trim()) {
       console.log("❌ Empty message, returning");
       return;
@@ -829,7 +843,7 @@ export const useStore = create((set, get) => ({
     try {
       const payload = { message: userMessage, nodes, edges };
       console.log("🚀 [DETAILED LOGGING] Sending to chatbot flow builder:", payload);
-      
+
       const response = await axios.post(`${API_BASE_URL}/chatbot_flow_builder`, payload);
       console.log("📡 Raw response from chatbot flow builder:", response);
       console.log("📋 Response data from chatbot flow builder:", response.data);
@@ -892,12 +906,12 @@ export const useStore = create((set, get) => ({
       if (flowUpdate && Array.isArray(flowUpdate.nodes) && Array.isArray(flowUpdate.edges)) {
         console.log("🎯 FLOW UPDATE PROCESSING STARTED");
         console.log("🔄 Processing flow update:", flowUpdate);
-        
+
         // Get current state
         const currentState = get();
         const existingNodes = currentState.nodes;
         const existingEdges = currentState.edges;
-        
+
         console.log("📊 Current state before processing:", {
           existingNodesCount: existingNodes.length,
           existingEdgesCount: existingEdges.length,
@@ -910,71 +924,71 @@ export const useStore = create((set, get) => ({
             triggers: currentState.tframexComponents.triggers.length
           }
         });
-        
+
         // Create mapping from component names to IDs for validation
         const componentTypeMap = new Map();
-        
+
         // Build component type mapping
-        [...currentState.tframexComponents.agents, 
-         ...currentState.tframexComponents.patterns, 
-         ...currentState.tframexComponents.tools,
-         ...currentState.tframexComponents.utility,
-         ...currentState.tframexComponents.mcp_servers,
-         ...currentState.tframexComponents.triggers].forEach(comp => {
+        [...currentState.tframexComponents.agents,
+        ...currentState.tframexComponents.patterns,
+        ...currentState.tframexComponents.tools,
+        ...currentState.tframexComponents.utility,
+        ...currentState.tframexComponents.mcp_servers,
+        ...currentState.tframexComponents.triggers].forEach(comp => {
           componentTypeMap.set(comp.id, comp.id);
           componentTypeMap.set(comp.name, comp.id);
         });
-        
+
         // Add special node types
         componentTypeMap.set('textInput', 'textInput');
         componentTypeMap.set('MCPServerNode', 'MCPServerNode');
-        
+
         console.log("🗺️ Component mapping ready:", componentTypeMap.size, "types");
-        
+
         // Process and validate new nodes
         const processedNodes = [];
         let allNodesValid = true;
-        
+
         // Process and validate nodes
         for (const newNode of flowUpdate.nodes) {
           const mappedType = componentTypeMap.get(newNode.type);
-          
+
           if (!mappedType) {
             console.error(`❌ Unknown node type: ${newNode.type}`);
             console.error(`❌ Available types:`, Array.from(componentTypeMap.keys()));
             allNodesValid = false;
             break;
           }
-          
+
           // Find next available position to avoid overlaps
           const findAvailablePosition = (preferredX = 100, preferredY = 100) => {
             const spacing = 200;
             const maxCols = 6;
             let position = { x: preferredX, y: preferredY };
-            
+
             for (let row = 0; row < 10; row++) {
               for (let col = 0; col < maxCols; col++) {
                 const testX = 100 + (col * spacing);
                 const testY = 100 + (row * spacing);
-                
+
                 // Check if position is free
-                const positionTaken = [...existingNodes, ...processedNodes].some(node => 
-                  Math.abs(node.position.x - testX) < 150 && 
+                const positionTaken = [...existingNodes, ...processedNodes].some(node =>
+                  Math.abs(node.position.x - testX) < 150 &&
                   Math.abs(node.position.y - testY) < 150
                 );
-                
+
                 if (!positionTaken) {
                   return { x: testX, y: testY };
                 }
               }
             }
-            
+
             return position; // Fallback to preferred position
           };
-          
+
           const newPosition = findAvailablePosition(newNode.position?.x, newNode.position?.y);
           console.log(`📍 Position calculated:`, newPosition);
-          
+
           // Create processed node with unique ID and proper positioning
           const processedNode = {
             ...newNode,
@@ -987,17 +1001,17 @@ export const useStore = create((set, get) => ({
               tframex_component_id: mappedType,
             }
           };
-          
+
           console.log(`➕ Created processed node:`, {
             id: processedNode.id,
             type: processedNode.type,
             position: processedNode.position,
             label: processedNode.data?.label
           });
-          
+
           processedNodes.push(processedNode);
         }
-        
+
         console.log(`✅ Processed ${processedNodes.length} nodes, allNodesValid: ${allNodesValid}`);
 
         if (allNodesValid) {
@@ -1006,41 +1020,41 @@ export const useStore = create((set, get) => ({
           flowUpdate.nodes.forEach((originalNode, index) => {
             nodeIdMapping.set(originalNode.id, processedNodes[index].id);
           });
-          
+
           const processedEdges = flowUpdate.edges.map(edge => ({
             ...edge,
             id: `edge-${nanoid(6)}`, // Generate unique edge ID
             source: nodeIdMapping.get(edge.source) || edge.source,
             target: nodeIdMapping.get(edge.target) || edge.target,
           }));
-          
+
           // MERGE with existing nodes/edges instead of replacing
           const mergedNodes = [...existingNodes, ...processedNodes];
           const mergedEdges = [...existingEdges, ...processedEdges];
-          
+
           // Merge nodes and edges
           console.log("🎯 Merged flow:", `+${processedNodes.length} nodes, +${processedEdges.length} edges`);
-          
+
           set({ nodes: mergedNodes, edges: mergedEdges });
-          
+
           // Apply auto-layout to newly added nodes
           setTimeout(() => {
             console.log("🎯 Applying auto-layout...");
-            
+
             const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(
-              mergedNodes, 
-              mergedEdges, 
+              mergedNodes,
+              mergedEdges,
               LAYOUT_DIRECTIONS.LEFT_TO_RIGHT
             );
-            
+
             set({ nodes: layoutedNodes, edges: layoutedEdges });
             console.log("✅ Auto-layout applied successfully");
           }, 100);
-          
+
           // Verify state update
           const stateAfterSet = get();
           console.log("📊 Flow state:", `${stateAfterSet.nodes.length} nodes, ${stateAfterSet.edges.length} edges`);
-          
+
           addChatMessage('bot', `✅ Added ${processedNodes.length} nodes and ${processedEdges.length} edges to canvas!`, 'info');
           console.log("✅ SUCCESS MESSAGE ADDED TO CHAT");
         } else {
@@ -1072,7 +1086,7 @@ export const useStore = create((set, get) => ({
         request: error.request,
         stack: error.stack
       });
-      
+
       let errorMessage = "Failed to get response from chatbot flow builder.";
       if (error.response) {
         console.error("💥 Backend error response:", error.response.data);
@@ -1085,7 +1099,7 @@ export const useStore = create((set, get) => ({
         errorMessage = `Request Error: ${error.message}`;
       }
       addChatMessage('bot', errorMessage, 'error');
-      
+
       // Return error response for TerminalPanel
       return { reply: errorMessage, flow_update: null };
     } finally {
@@ -1098,11 +1112,11 @@ export const useStore = create((set, get) => ({
   // === Model Configuration Management ===
   models: [],
   defaultModelId: 'default',
-  
+
   fetchModels: async () => {
     try {
       const response = await axios.get(`${API_BASE_URL}/models`);
-      set({ 
+      set({
         models: response.data.models,
         defaultModelId: response.data.models.find(m => m.is_default)?.id || 'default'
       });
@@ -1126,8 +1140,8 @@ export const useStore = create((set, get) => ({
   deleteModel: async (modelId) => {
     try {
       await axios.delete(`${API_BASE_URL}/models/${modelId}`);
-      set((state) => ({ 
-        models: state.models.filter(m => m.id !== modelId) 
+      set((state) => ({
+        models: state.models.filter(m => m.id !== modelId)
       }));
     } catch (error) {
       console.error("Error deleting model:", error);

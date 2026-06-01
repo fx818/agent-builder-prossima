@@ -60,7 +60,9 @@ const ExportDialog = ({ trigger }) => {
     }
   ];
 
-  const currentProject = projects[currentProjectId];
+  // const currentProject = projects[currentProjectId];
+  const currentProject = projects?.[currentProjectId] || null;
+
   const flowName = currentProject?.name || 'Current Flow';
 
   const handleExport = async () => {
@@ -166,7 +168,7 @@ const ExportDialog = ({ trigger }) => {
           </TooltipContent>
         </Tooltip>
       )}
-      
+
       <DialogContent className="max-w-2xl max-h-[80vh] overflow-hidden">
         <DialogHeader className="pb-4">
           <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
@@ -178,7 +180,7 @@ const ExportDialog = ({ trigger }) => {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 overflow-y-auto max-h-[calc(80vh-120px)]">          
+        <div className="space-y-4 overflow-y-auto max-h-[calc(80vh-120px)]">
           {/* Flow Info */}
           <div className="bg-muted/50 rounded-lg p-3">
             <div className="flex justify-between items-center">
@@ -204,15 +206,14 @@ const ExportDialog = ({ trigger }) => {
             <div className="grid grid-cols-1 gap-2">
               {exportFormats.map((format) => {
                 const isSelected = selectedFormat === format.value;
-                
+
                 return (
-                  <div 
+                  <div
                     key={format.value}
-                    className={`cursor-pointer transition-all duration-200 p-3 rounded-lg border ${
-                      isSelected 
+                    className={`cursor-pointer transition-all duration-200 p-3 rounded-lg border ${isSelected
                         ? 'border-primary bg-primary/5'
                         : 'border-border hover:bg-muted/50'
-                    }`}
+                      }`}
                     onClick={() => setSelectedFormat(format.value)}
                   >
                     <div className="flex items-center gap-3">
@@ -240,8 +241,8 @@ const ExportDialog = ({ trigger }) => {
 
           {/* Export Button */}
           {!exportResult && (
-            <Button 
-              onClick={handleExport} 
+            <Button
+              onClick={handleExport}
               disabled={isExporting || nodes.length === 0}
               className="w-full"
             >
